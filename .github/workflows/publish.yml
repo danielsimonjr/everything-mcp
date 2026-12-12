@@ -1,12 +1,30 @@
 name: Publish
 
-# Publishes the package to npm when a v* tag is pushed. The job needs the
-# repository secret NPM (an npm granular access token with read and write access and Bypass 2FA). Without it, the job fails
-# in its first step and publishes nothing.
+# Checks each release and publishes it when the repository can.
+#
+# A v* tag push starts the workflow. A manual run (workflow_dispatch) starts it too, for a tag name
+# that you enter. It compares that name with package.json of the branch that you select. A manual run
+# never publishes.
+#
+# Without the repository secret NPM, the package is published by hand. The workflow then publishes
+# nothing and ends green with a notice. It still checks what it can:
+#   - the tag equals the version in package.json,
+#   - the package installs, type-checks, passes its tests, builds and packs with the files that it needs,
+#   - the version is on npm. A tag push waits for it (REGISTRY_WAIT_MINUTES), then warns when it is
+#     absent. A manual run fails when it is absent, so run it by hand after you publish.
+#
+# With the secret (an npm granular access token with read and write access and Bypass 2FA), a tag push
+# also publishes the version that is not yet on npm, with provenance.
 on:
   push:
     tags:
       - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Release tag to check, for example v3.2.1. Select a branch in "Use workflow from" whose package.json holds that version, for example main. The run never publishes.'
+        required: true
+        type: string
 
 # contents: read checks out the tagged commit. id-token: write lets npm ask
 # Sigstore for a provenance statement (this repository is public).
@@ -14,19 +32,31 @@ permissions:
   contents: read
   id-token: write
 
+env:
+  # How long a tag push waits for a version that is published by hand to reach npm.
+  REGISTRY_WAIT_MINUTES: '10'
+  REGISTRY_POLL_SECONDS: '30'
+
 jobs:
   publish:
     name: Publish to npm
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      # A step condition cannot read the secrets context, so the job environment carries
+      # a true or false value. The workflow prints "set" or "unset", never the secret.
+      HAS_NPM_SECRET: ${{ secrets.NPM != '' }}
+      # Only a tag push publishes.
+      IS_TAG_PUSH: ${{ github.event_name == 'push' && github.ref_type == 'tag' }}
+      # Steps read the tag from this variable, never from an expression inside a script.
+      RELEASE_TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
     steps:
-      - name: Require the NPM secret
-        env:
-          NPM_TOKEN: ${{ secrets.NPM }}
+      - name: Report whether the NPM secret is set
         run: |
-          if [ -z "$NPM_TOKEN" ]; then
-            echo "::error title=NPM secret missing::The repository secret NPM is empty or not set. Add an npm granular access token (read and write, Bypass 2FA) as the secret NPM, then re-run this job."
-            exit 1
+          if [ "$HAS_NPM_SECRET" = "true" ]; then
+            echo "NPM secret: set."
+          else
+            echo "NPM secret: unset. The package is published by hand, so this run publishes nothing."
           fi
 
       - name: Setup Bun
@@ -40,45 +70,106 @@ jobs:
           registry-url: https://registry.npmjs.org
 
       - name: Refuse a tag whose version is not package.json's version
-        run: node scripts/publish-version-guard.mjs "$GITHUB_REF_NAME"
+        run: node scripts/publish-version-guard.mjs "$RELEASE_TAG"
 
-      - name: Skip when this version is already on npm
+      - name: Look up this version on npm
         id: registry
         run: |
           name=$(node -p "require('./package.json').name")
           version=$(node -p "require('./package.json').version")
-          if out=$(npm view "$name@$version" version 2>"$RUNNER_TEMP/err.txt"); then
-            if [ "$out" = "$version" ]; then
-              echo "$name@$version is already on npm. Nothing to publish."
-              echo "published=true" >> "$GITHUB_OUTPUT"
-              exit 0
-            fi
-          fi
-          if grep -q "E404" "$RUNNER_TEMP/err.txt"; then
-            echo "$name@$version is not on npm yet. Publishing."
-            echo "published=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          echo "::error::npm view failed for $name@$version with an error that is not E404:"
-          cat "$RUNNER_TEMP/err.txt"
-          exit 1
+          code=0
+          node scripts/check-npm-registry.mjs "$name" "$version" || code=$?
+          case "$code" in
+            0) echo "published=true" >> "$GITHUB_OUTPUT" ;;
+            2) echo "published=false" >> "$GITHUB_OUTPUT" ;;
+            *) echo "::error::The npm lookup for $name@$version failed."; exit 1 ;;
+          esac
 
+      # A run that publishes skips the build when the version is already on npm.
+      # A run that does not publish builds in every case, because the build is its main check.
       - name: Install dependencies
-        if: steps.registry.outputs.published != 'true'
+        if: steps.registry.outputs.published != 'true' || env.HAS_NPM_SECRET != 'true'
         run: bun install --frozen-lockfile
       - name: Typecheck
-        if: steps.registry.outputs.published != 'true'
+        if: steps.registry.outputs.published != 'true' || env.HAS_NPM_SECRET != 'true'
         run: bun run typecheck
       - name: Test
-        if: steps.registry.outputs.published != 'true'
+        if: steps.registry.outputs.published != 'true' || env.HAS_NPM_SECRET != 'true'
         run: bun test
       - name: Build
-        if: steps.registry.outputs.published != 'true'
+        if: steps.registry.outputs.published != 'true' || env.HAS_NPM_SECRET != 'true'
         run: bun run build
+
+      # Scripts are off: npm publish runs prepublishOnly itself, and a dry run must not build twice.
+      - name: Check that the package packs with the files that it needs
+        if: steps.registry.outputs.published != 'true' || env.HAS_NPM_SECRET != 'true'
+        run: |
+          npm pack --dry-run --ignore-scripts --json > "$RUNNER_TEMP/pack.json"
+          node -e '
+            const pkg = require("./package.json");
+            const [pack] = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8"));
+            const packed = new Set(pack.files.map((file) => file.path));
+            const bin = typeof pkg.bin === "string" ? [pkg.bin] : Object.values(pkg.bin ?? {});
+            const needed = [...new Set(["package.json", pkg.main, ...bin]
+              .filter(Boolean)
+              .map((file) => file.replace(/^\.\//, "")))];
+            const missing = needed.filter((file) => !packed.has(file));
+            if (missing.length > 0) {
+              console.error("The package does not contain: " + missing.join(", "));
+              process.exit(1);
+            }
+            console.log(pack.id + " packs " + packed.size + " files, with " + needed.join(", "));
+          ' "$RUNNER_TEMP/pack.json"
 
       # npm runs prepublishOnly (typecheck, build, smoke) before it packs.
       - name: Publish to npm
-        if: steps.registry.outputs.published != 'true'
+        if: env.IS_TAG_PUSH == 'true' && env.HAS_NPM_SECRET == 'true' && steps.registry.outputs.published != 'true'
         run: npm publish --provenance --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM }}
+
+      # This step covers every run that did not publish and found the version absent in the first lookup.
+      - name: Wait for the version on npm
+        id: wait
+        if: steps.registry.outputs.published != 'true' && (env.IS_TAG_PUSH != 'true' || env.HAS_NPM_SECRET != 'true')
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          wait_seconds=0
+          if [ "$IS_TAG_PUSH" = "true" ]; then wait_seconds=$((REGISTRY_WAIT_MINUTES * 60)); fi
+          code=0
+          node scripts/check-npm-registry.mjs "$name" "$version" --wait "$wait_seconds" --interval "$REGISTRY_POLL_SECONDS" || code=$?
+          case "$code" in
+            0) echo "on_registry=true" >> "$GITHUB_OUTPUT" ;;
+            2)
+              echo "on_registry=false" >> "$GITHUB_OUTPUT"
+              if [ "$IS_TAG_PUSH" = "true" ]; then
+                echo "::warning title=Not on npm yet::$name@$version is not on npm. Publish it by hand, then run this workflow by hand with the tag $RELEASE_TAG to confirm."
+              else
+                echo "::error title=Not on npm::$name@$version is not on npm."
+                exit 1
+              fi
+              ;;
+            *) echo "::error::The npm lookup for $name@$version failed."; exit 1 ;;
+          esac
+
+      - name: Report that the package is published by hand
+        if: env.HAS_NPM_SECRET != 'true'
+        env:
+          ON_REGISTRY: ${{ steps.registry.outputs.published == 'true' || steps.wait.outputs.on_registry == 'true' }}
+        run: |
+          name=$(node -p "require('./package.json').name")
+          version=$(node -p "require('./package.json').version")
+          if [ "$ON_REGISTRY" = "true" ]; then
+            registry="$name@$version is on npm."
+          else
+            registry="$name@$version is not on npm yet."
+          fi
+          echo "::notice title=Published by hand::The repository has no NPM secret, so this workflow does not publish. The package is published by hand. This run checked the tag, the type check, the tests, the build and the package files. $registry"
+          {
+            echo "### Release check for $name@$version"
+            echo
+            echo "- The repository has no NPM secret. The package is published by hand, and this run published nothing."
+            echo "- Checked: tag against package.json, install, type check, tests, build, package files."
+            echo "- $registry"
+          } >> "$GITHUB_STEP_SUMMARY"
