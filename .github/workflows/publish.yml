@@ -9,6 +9,7 @@ name: Publish
 # Without the repository secret NPM, the package is published by hand. The workflow then publishes
 # nothing and ends green with a notice. It still checks what it can:
 #   - the tag equals the version in package.json,
+#   - sbom.json names that version,
 #   - the package installs, type-checks, passes its tests, builds and packs with the files that it needs,
 #   - the version is on npm. A tag push waits for it (REGISTRY_WAIT_MINUTES), then warns when it is
 #     absent. A manual run fails when it is absent, so run it by hand after you publish.
@@ -71,6 +72,9 @@ jobs:
 
       - name: Refuse a tag whose version is not package.json's version
         run: node scripts/publish-version-guard.mjs "$RELEASE_TAG"
+
+      - name: Refuse an sbom.json that names another version than package.json
+        run: node scripts/check-sbom-version.mjs
 
       - name: Look up this version on npm
         id: registry
@@ -165,11 +169,11 @@ jobs:
           else
             registry="$name@$version is not on npm yet."
           fi
-          echo "::notice title=Published by hand::The repository has no NPM secret, so this workflow does not publish. The package is published by hand. This run checked the tag, the type check, the tests, the build and the package files. $registry"
+          echo "::notice title=Published by hand::The repository has no NPM secret, so this workflow does not publish. The package is published by hand. This run checked the tag, sbom.json, the type check, the tests, the build and the package files. $registry"
           {
             echo "### Release check for $name@$version"
             echo
             echo "- The repository has no NPM secret. The package is published by hand, and this run published nothing."
-            echo "- Checked: tag against package.json, install, type check, tests, build, package files."
+            echo "- Checked: tag against package.json, sbom.json, install, type check, tests, build, package files."
             echo "- $registry"
           } >> "$GITHUB_STEP_SUMMARY"

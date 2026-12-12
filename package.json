@@ -19,6 +19,8 @@
     "typecheck": "tsc --noEmit",
     "build": "bun build ./src/index.ts --outfile=plugin/bundle/index.js --target=node --format=esm --minify",
     "check:bundle-content": "bun run scripts/check-bundle-content.ts",
+    "check:sbom": "node scripts/check-sbom-version.mjs",
+    "sbom": "npm exec --yes --package=@cyclonedx/cyclonedx-npm@4.2.1 -- cyclonedx-npm --ignore-npm-errors --output-file sbom.json",
     "test": "bun test",
     "smoke": "bun run scripts/stdio-smoke.ts",
     "prepublishOnly": "bun run typecheck && bun run build && bun run smoke"
