@@ -70,6 +70,7 @@ Zod tool schemas, `McpServer.registerTool` + `serveStdio`.
 ```bash
 bun run typecheck
 bun test
+bun run check:sbom   # after a version bump: bun install --frozen-lockfile && bun run sbom
 bun run build
 bun run smoke
 bun run scripts/stdio-smoke.ts node plugin/bundle/index.js

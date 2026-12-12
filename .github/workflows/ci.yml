@@ -43,6 +43,10 @@ jobs:
       # The check runs on every OS of the matrix.
       - name: Bundle content check
         run: bun run check:bundle-content
+      # sbom.json is written by `bun run sbom`. A version bump that does not write it again leaves
+      # a bill of materials for an old release. This check reads two files and needs no build.
+      - name: sbom.json names the version in package.json
+        run: bun run check:sbom
       - run: bun run build
       - name: Stdio smoke (source)
         run: bun run scripts/stdio-smoke.ts

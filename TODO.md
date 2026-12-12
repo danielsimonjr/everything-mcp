@@ -15,10 +15,10 @@ Open work and recently-done, for continuity. Pairs with `AGENTS.md` / `MEMORY.md
       "Published by hand"; it checks the tag, install, type check, tests, build and package files, and
       waits for the version on npm (`scripts/check-npm-registry.mjs`). A manual run checks a tag name
       and never publishes.
-- [ ] **`sbom.json` describes version 1.0.1; `package.json` says 3.2.1.** No script, workflow or
+- [x] **`sbom.json` describes version 1.0.1; `package.json` says 3.2.1.** No script, workflow or
       document writes or reads the file. Regenerate it, and add a gate that fails when the file and
-      `package.json` name different versions. This is a separate change: the `Publish` fix does not
-      touch the file.
+      `package.json` name different versions. The `Publish` fix did not touch the file. Done: `bun run sbom` writes the file (3.2.1, 9 components),
+      `bun run check:sbom` checks it, and the `CI` and `Publish` workflows run the check.
 - [ ] **Redeploy source → runtime.** Sync the running Claude Code plugin / servers
       copy so runtime matches `main`, then restart Claude Code.
 - [ ] **Publish `@danielsimonjr/everything-mcp@3.0.0` to npm** after CI is green

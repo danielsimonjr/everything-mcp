@@ -32,7 +32,8 @@ TypeScript sources under `src/`, using `@modelcontextprotocol/server` v2:
 ## Publishing
 
 `.github/workflows/publish.yml` checks each `v*` tag. It stops when the tag does not match the
-`package.json` version. It installs, type-checks, tests, builds and packs the package
+`package.json` version. It stops when `sbom.json` names another version than `package.json`
+(`scripts/check-sbom-version.mjs`). It installs, type-checks, tests, builds and packs the package
 (`npm pack --dry-run`: `package.json`, `main` and `bin` must be in it).
 
 - With the repository secret `NPM`, a tag push also publishes a version that is not on npm yet, with provenance.
@@ -42,6 +43,9 @@ TypeScript sources under `src/`, using `@modelcontextprotocol/server` v2:
 - A manual run (`workflow_dispatch`) takes a `tag` input and a branch whose `package.json` holds that
   version. It runs the same checks and never publishes. It fails when the version is absent on npm, so
   run it after a hand publish to confirm the release.
+- Release step: after each version bump, run `bun install --frozen-lockfile` and `bun run sbom`, and
+  commit `sbom.json` with the bump. `bun run check:sbom` fails when the `version`, `bom-ref` or `purl`
+  of the root component differs from `package.json`. CI and the `Publish` workflow run it.
 - `scripts/check-npm-registry.mjs` does the registry lookup. Exit 0: on npm. Exit 2: absent. Exit 1: the
   lookup failed.
 
