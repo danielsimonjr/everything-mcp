@@ -5,6 +5,20 @@ Open work and recently-done, for continuity. Pairs with `AGENTS.md` / `MEMORY.md
 
 ## Open
 
+- [x] **The `Publish` workflow fails on every version tag.** The repository has no `NPM` secret
+      and releases are published by hand. The first step of `.github/workflows/publish.yml` exits 1
+      when the secret is empty, so the run for `v3.2.1` ended red. Make the workflow end green with a
+      notice that says the package is published by hand. It must still check the tag against
+      `package.json`, install, type-check, test and build the package, and look up the version on
+      npm. It must publish as before when the secret is set. A manual run with a tag name must check
+      the release and never publish. Done: without the secret the workflow ends green with the notice
+      "Published by hand"; it checks the tag, install, type check, tests, build and package files, and
+      waits for the version on npm (`scripts/check-npm-registry.mjs`). A manual run checks a tag name
+      and never publishes.
+- [ ] **`sbom.json` describes version 1.0.1; `package.json` says 3.2.1.** No script, workflow or
+      document writes or reads the file. Regenerate it, and add a gate that fails when the file and
+      `package.json` name different versions. This is a separate change: the `Publish` fix does not
+      touch the file.
 - [ ] **Redeploy source → runtime.** Sync the running Claude Code plugin / servers
       copy so runtime matches `main`, then restart Claude Code.
 - [ ] **Publish `@danielsimonjr/everything-mcp@3.0.0` to npm** after CI is green
