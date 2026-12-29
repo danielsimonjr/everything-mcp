@@ -1,3 +1,5 @@
+> Archived 2026-12-28: completed (evidence: c76907f + release 6c87945 in this repo; 7b588d9 time-mcp, e4f5df3 gmail-mcp, 03faf73 fzf-mcp).
+
 # Companion Skills for time-mcp / gmail-mcp / everything-mcp / fzf-mcp — Design
 
 ## Goal

@@ -1,15 +1,17 @@
 # MEMORY.md — everything-mcp (current state)
 
 Point-in-time state. Pairs with `AGENTS.md` (how to operate) and `TODO.md` (open work).
-**Last updated:** 2026-09-05
+**Last updated:** 2026-12-28
 
 ## What it is
 
-`@danielsimonjr/everything-mcp` v3.0.0 — Windows-only MCP server wrapping `es.exe`
+`@danielsimonjr/everything-mcp` v3.2.1 — Windows-only MCP server wrapping `es.exe`
 (Everything CLI). Tools: `search`, `get_file_info`.
 
 **Stack:** TypeScript on Bun · MCP SDK v2 (`McpServer` + `registerTool` + Zod) ·
-`serveStdio` · built plugin artifact at `bundle/index.js` (`bun build --target=node`).
+`serveStdio` · built plugin artifact at `plugin/bundle/index.js` (`bun build --target=node`).
+The plugin installs from `plugin/` (manifest, `.mcp.json`, `bundle/`, `skills/`); the repo
+root keeps the development manifests.
 
 ## Recent changes (2026-09-05)
 
@@ -33,5 +35,7 @@ is needed to pick up changed `ES_PATH` / plugin bits.
 - Package manager: **Bun** (`bun.lock`). `package-lock.json` removed.
 - `.gitattributes` enforces LF.
 - `main` branch protection: 2 required status checks (build ubuntu + windows).
-- CI uses `oven-sh/setup-bun`, runs typecheck / test / build / stdio smoke on
-  ubuntu + windows.
+- CI uses `oven-sh/setup-bun` pinned to **bun 1.4.2**, runs typecheck / test / build /
+  bundle-content check / sbom check / stdio smoke on ubuntu + windows. Builds made with a
+  different bun version produce different bundle bytes (`bun run check:bundle-content`
+  fails locally under bun 1.5.0).
