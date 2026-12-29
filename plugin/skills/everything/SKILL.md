@@ -7,7 +7,7 @@ description: "Playbook for the everything-mcp server: instant, index-backed file
 
 A judgment layer over the `everything-mcp` server's 2 tools — instant, index-backed file/folder lookup on Windows, wrapping voidtools' [Everything](https://www.voidtools.com/) engine via its `es.exe` CLI. This skill adds no tools of its own: every action below is one of the server's existing MCP tools. Its job is to steer you toward `search` for name/pattern lookups, `get_file_info` for details on a known path, and to flag the one gotcha that actually bites on this machine — an index gap for Dropbox.
 
-**Skill root**: this skill ships inside the `everything-mcp` plugin (repo `danielsimonjr/everything-mcp`, `skills/everything/`). Slash trigger: `/everything`.
+**Skill root**: this skill ships inside the `everything-mcp` plugin (repo `danielsimonjr/everything-mcp`, `plugin/skills/everything/`). Slash trigger: `/everything`.
 
 ## The two tools
 
