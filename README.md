@@ -33,6 +33,8 @@ bunx @danielsimonjr/everything-mcp
 
 ### Global Installation
 ```bash
+npm install -g @danielsimonjr/everything-mcp
+# or
 bun add -g @danielsimonjr/everything-mcp
 ```
 
